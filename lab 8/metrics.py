@@ -1,5 +1,8 @@
 import numpy as np
+import matplotlib
+matplotlib.use('Agg') # Для роботи без вікна
 import matplotlib.pyplot as plt
+import os
 
 def F(x):
     x1, x2 = x[0], x[1]
@@ -38,9 +41,10 @@ def gradient_descent(x0, h0, eps, metric):
     nF = 1
     ng = 0
     
-    history_x = [x.copy()]
+    history = [] 
     
-    for k in range(5000):
+    k = 0
+    while True:
         g = grad_F(x)
         ng += 1
         
@@ -49,22 +53,39 @@ def gradient_descent(x0, h0, eps, metric):
             
         d = get_direction(g, metric)
         
+        h_k = h
+        splits = 0
         while True:
-            xb = x + h * d
+            xb = x + h_k * d
             Fb = F(xb)
             nF += 1
             if Fb < Fx:
                 break
-            h /= 2.0
-            if h < 1e-10:
+            h_k /= 2.0
+            splits += 1
+            if h_k < 1e-10:
                 raise RuntimeError("Крок здрібнів до нуля")
                 
-        x, Fx = xb, Fb
-        history_x.append(x.copy())
+        history.append({
+            'k': k,
+            'x': x.copy(),
+            'F': Fx,
+            'g': g.copy(),
+            'd': d.copy(),
+            'h': h_k,
+            'splits': splits,
+            'x_next': xb.copy(),
+            'F_next': Fb
+        })
         
-    return x, Fx, k+1, nF, ng, np.array(history_x)
+        x, Fx = xb, Fb
+        k += 1
+        
+    return x, Fx, k, nF, ng, history
 
 if __name__ == "__main__":
+    os.makedirs("lab 8", exist_ok=True)
+    
     x0 = np.array([5.0, 2.0])
     eps = 0.01
     exact_min = np.array([-1.5, -2.0])
@@ -77,7 +98,9 @@ if __name__ == "__main__":
     colors = {"sphere": "blue", "cube": "orange", "octa": "green"}
     
     for h0 in [1.0, 0.7]:
+        print(f"\n{'='*80}")
         print(f" ЗАПУСК ДЛЯ h0 = {h0}")
+        print(f"{'='*80}")
         
         print(f"\n{'Метрика':<15} | {'n':>3} | {'NF':>4} | {'N_grad':>6} | {'x*':>18} | {'||x*-x_точн||':>14}")
         print("-" * 75)
@@ -91,17 +114,17 @@ if __name__ == "__main__":
             print(f"{names[metric]:<15} | {n:>3} | {nF:>4} | {ng:>6} | {x_str:>18} | {err:>14.2e}")
             
             print(f"\nДетальна таблиця для {names[metric]} (h0={h0}):")
-            print(f"{'k':>3} | {'x1':>8} | {'x2':>8} | {'F(x)':>10} | {'g1':>8} | {'g2':>8} | {'||g||':>8}")
-            print("-" * 70)
-            for i in range(min(6, len(hist))):
-                x_c = hist[i]
-                g_c = grad_F(x_c)
-                print(f"{i:>3} | {x_c[0]:>8.4f} | {x_c[1]:>8.4f} | {F(x_c):>10.4f} | {g_c[0]:>8.4f} | {g_c[1]:>8.4f} | {np.linalg.norm(g_c):>8.4f}")
-            if len(hist) > 6:
+            print(f"{'k':>3} | {'x1':>8} | {'x2':>8} | {'F(x)':>9} | {'g1':>7} | {'g2':>7} | {'||g||':>7} | {'d1':>7} | {'d2':>7} | {'h':>8} | {'дроблень':>8} | {'F(x_next)':>10}")
+            print("-" * 130)
+            
+            for i in range(min(5, len(hist))):
+                step = hist[i]
+                print(f"{step['k']:>3} | {step['x'][0]:>8.4f} | {step['x'][1]:>8.4f} | {step['F']:>9.4f} | {step['g'][0]:>7.4f} | {step['g'][1]:>7.4f} | {np.linalg.norm(step['g']):>7.4f} | {step['d'][0]:>7.4f} | {step['d'][1]:>7.4f} | {step['h']:>8.5f} | {step['splits']:>8} | {step['F_next']:>10.4f}")
+            
+            if len(hist) > 5:
                 print("...")
-                x_c = hist[-1]
-                g_c = grad_F(x_c)
-                print(f"{len(hist)-1:>3} | {x_c[0]:>8.4f} | {x_c[1]:>8.4f} | {F(x_c):>10.4f} | {g_c[0]:>8.4f} | {g_c[1]:>8.4f} | {np.linalg.norm(g_c):>8.4f}")
+                step = hist[-1]
+                print(f"{step['k']:>3} | {step['x'][0]:>8.4f} | {step['x'][1]:>8.4f} | {step['F']:>9.4f} | {step['g'][0]:>7.4f} | {step['g'][1]:>7.4f} | {np.linalg.norm(step['g']):>7.4f} | {step['d'][0]:>7.4f} | {step['d'][1]:>7.4f} | {step['h']:>8.5f} | {step['splits']:>8} | {step['F_next']:>10.4f}")
             print()
             
         x1_vals = np.linspace(-3, 6, 100)
@@ -114,7 +137,9 @@ if __name__ == "__main__":
         
         for metric in metrics:
             hist = results_hist[metric]
-            plt.plot(hist[:, 0], hist[:, 1], marker="o", ms=4, label=names[metric], color=colors[metric])
+            xs = [step['x'] for step in hist] + [hist[-1]['x_next']]
+            xs = np.array(xs)
+            plt.plot(xs[:, 0], xs[:, 1], marker="o", ms=4, label=names[metric], color=colors[metric])
             
         plt.plot(x0[0], x0[1], "k*", ms=12, label="Старт")
         plt.plot(exact_min[0], exact_min[1], "rX", ms=10, label="Точний мінімум")
@@ -124,5 +149,6 @@ if __name__ == "__main__":
         plt.title(f"Траєкторії методів (h0 = {h0})")
         plt.legend()
         plt.grid(alpha=0.3)
-        plt.savefig(f"lab 8/Графік_траєкторій_h{h0}.png", dpi=150, bbox_inches="tight")
+        filename = f"lab 8/Графік_траєкторій_h{h0}.png"
+        plt.savefig(filename, dpi=150, bbox_inches="tight")
         plt.close()
